@@ -21,6 +21,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildCsp } from './build/csp.js'
 import { buildServiceWorker, PUBLIC_PRECACHE } from './build/sw.js'
+import { readSiteUrl } from './build/siteUrl.js'
 import { privateAssetsPlugin } from './scripts/private-assets.mjs'
 
 /** Racine du dépôt : les composants privés y sont copiés avant le serveur et chaque génération. */
@@ -240,7 +241,7 @@ export default defineConfig(({ mode }) => {
   const isDemo = mode === 'demo'
   /** Plateforme visée : notre site ('web'), ou un portail (mode du même nom). */
   const target = PORTALS.includes(mode) ? mode : 'web'
-  const siteUrl = env.VITE_SITE_URL || 'https://catapulte-mania.netlify.app'
+  const siteUrl = readSiteUrl(env.VITE_SITE_URL)
   /**
    * Fonds peints et ciels vivants (v6.4) : sur notre site et sur Playgama (photographies
    * FLUX.1 [schnell], licence Apache 2.0, voir docs/PEINTURES.md) ; CTC_PAINTED=off les

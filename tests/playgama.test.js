@@ -326,3 +326,38 @@ test('Réglages (v6.4) : la langue n’est enregistrée que si le joueur l’a c
   again.reset()
   assert.equal(again.get('language'), 'en', 'la remise à zéro garde la langue du joueur')
 })
+
+test('Playgama : une valeur du Bridge qui n’est pas un texte reste un profil illisible, jamais une case vide (correctif v6.4.1)', async () => {
+  // Avant : le service changeait un objet ou un nombre en null, et le jeu prenait le profil altéré pour un emplacement libre.
+  const bridge = fakeBridge({ stored: { 'ctc:cloud': '1', 'ctc:slot-0': { level: 99 }, 'ctc:slot-1': 42 } })
+  await withBridge(bridge, async () => {
+    const s = new PlaygamaAdService()
+    await s.init()
+    const storage = new StorageService(new CloudStorageBackend(s.cloudStorage, null))
+    assert.deepEqual(storage.readEntry('slot-0'), { status: 'unreadable', reason: 'not-text' })
+    assert.deepEqual(storage.readEntry('slot-1'), { status: 'unreadable', reason: 'not-text' })
+    assert.deepEqual(storage.readEntry('slot-2'), { status: 'empty' })
+  })
+})
+
+test('Playgama : la langue de la plateforme est lue à la porte (correctif v6.4.1)', async () => {
+  for (const [language, expected] of [
+    ['en-US', 'en'],
+    ['FR', 'fr'],
+    ['id_ID', 'id'],
+    ['fil', 'fil'],
+    [['en'], null],
+    [7, null],
+    ['', null],
+    ['e', null],
+    ['en<script>', null],
+    ['en-' + 'x'.repeat(200), null],
+  ]) {
+    const bridge = fakeBridge({ language })
+    await withBridge(bridge, async () => {
+      const s = new PlaygamaAdService()
+      await s.init()
+      assert.equal(s.locale, expected, JSON.stringify(language))
+    })
+  }
+})
