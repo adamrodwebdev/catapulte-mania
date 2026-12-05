@@ -66,11 +66,14 @@ const INCOMING = Object.freeze({ challenge: 'incomingChallenge', castle: 'incomi
 export async function createAppContext({ ads = new NoAdService() } = {}) {
   // Portail avec sauvegarde synchronisée : le stockage du portail remplace le localStorage.
   // localStorage peut être interdit (cadre isolé d'un portail) : la sauvegarde du portail suffit alors.
-  let local
-  try {
-    local = globalThis.localStorage ?? null
-  } catch {
-    local = null
+  // Playgama (v6.4.1) : pas même une lecture du stockage du navigateur.
+  let local = null
+  if (ads.browserStorageAllowed) {
+    try {
+      local = globalThis.localStorage ?? null
+    } catch {
+      local = null
+    }
   }
   let cloud
   try {
@@ -78,16 +81,19 @@ export async function createAppContext({ ads = new NoAdService() } = {}) {
   } catch {
     cloud = null
   }
-  const storage = cloud ? new StorageService(cloud) : new StorageService()
+  // Sans stockage du portail : le localStorage, ou la mémoire où le navigateur est interdit.
+  const storage = cloud ? new StorageService(cloud) : new StorageService(ads.browserStorageAllowed ? undefined : null)
   const settings = new SettingsService(storage)
-  const urlLang = orElse(() => readChoice(new URLSearchParams(globalThis.location?.search || '').get('lang'), GAME.LANGUAGES, 'lang'), null)
+  // Playgama (v6.4.1) : la langue vient du Bridge seul, ni de l'adresse ni du navigateur.
+  const platformOnly = ads.platformLanguageOnly
+  const urlLang = platformOnly ? null : orElse(() => readChoice(new URLSearchParams(globalThis.location?.search || '').get('lang'), GAME.LANGUAGES, 'lang'), null)
   const locale =
     urlLang !== null
       ? urlLang
       : settings.hasStoredLanguage
         ? settings.get('language')
         : // Sur un portail : langue fournie par le portail d'abord, l'anglais à défaut (règle CrazyGames).
-          I18nService.detect('', [ads.locale, ...(globalThis.navigator?.languages || [])].filter(Boolean), GAME.LANGUAGES, IS_PORTAL ? 'en' : GAME.DEFAULT_LANGUAGE)
+          I18nService.detect('', [ads.locale, ...(platformOnly ? [] : globalThis.navigator?.languages || [])].filter(Boolean), GAME.LANGUAGES, IS_PORTAL || platformOnly ? 'en' : GAME.DEFAULT_LANGUAGE)
   // Seule la langue du joueur est téléchargée avant l'affichage (v3.5).
   const i18n = new I18nService({ [locale]: await loadDictionary(locale) }, locale, 'en', {
     available: GAME.LANGUAGES,

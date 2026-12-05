@@ -38,7 +38,8 @@ const PORTALS = ['crazygames', 'poki', 'gamedistribution', 'gamepix', 'y8', 'pla
  */
 const PLAYGAMA_BRIDGE_CONFIG = {
   advertisement: {
-    minimumDelayBetweenInterstitial: 60,
+    // Le Bridge cadence les interstitiels (v6.4.1) : deux minutes, comme le jeu le faisait.
+    minimumDelayBetweenInterstitial: 120,
     interstitial: { placementFallback: 'level_end', placements: [{ id: 'level_end' }] },
     rewarded: { placementFallback: 'bonus', placements: [{ id: 'bonus' }] },
   },

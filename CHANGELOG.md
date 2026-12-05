@@ -21,6 +21,27 @@ ci-dessous).
   reviennent à leurs valeurs de départ, la langue affichée ne change pas (la 6.3.1
   l'effaçait aussi).
 
+### Playgama : règles relues le 05/12/2026
+Playgama a renuméroté et complété ses exigences depuis la 6.4.0. Quatre n'étaient plus
+tenues ; chaque correctif a son test, vu en échec sur l'ancien code.
+- **Aucun stockage du navigateur (3.2.1)** : le build Playgama ne lit plus le
+  localStorage (la recopie des anciens profils) et ne s'y rabat plus quand le Bridge manque ;
+  la partie se garde alors en mémoire.
+- **La langue vient du Bridge seul (3.4.2)** : ni l'adresse (`?lang=`) ni la langue du
+  navigateur ; l'anglais quand le Bridge n'en donne pas. Le choix du joueur dans les réglages
+  reste le sien.
+- **Échap ne ferme plus les fenêtres (1.5.2)** : le navigateur le garde pour quitter le plein
+  écran ; chaque fenêtre garde son bouton Fermer ou Passer.
+- **Le Bridge cadence les interstitiels** (liste d'autocontrôle) : le jeu ne compte plus le
+  temps entre deux publicités ; la configuration du Bridge passe de 60 à 120 secondes, l'écart
+  que le jeu tenait. Le jeu choisit seulement le moment : entre deux niveaux, jamais après la
+  toute première victoire.
+- **Reste à faire, décidé le 05/12/2026** : la règle 3.3.2 refuse le son synthétisé par le code,
+  et toute la musique et les bruitages du jeu le sont. Décision du propriétaire : mettre à jour
+  la Sandbox avec la 6.4.1 sans attendre (elle serait retirée vers le 09/12), et remplacer le
+  son par des fichiers enregistrés ou produits (ogg ou mp3) dans la 6.5, avant toute revue du
+  catalogue.
+
 ### Interne
 - Les fonds peints, les portraits des généraux et les images des fiches des portails
   quittent le dépôt public : le build les recopie depuis notre dépôt privé, à une

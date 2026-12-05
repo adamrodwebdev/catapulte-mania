@@ -72,9 +72,10 @@ export class PlaygamaAdService extends AdService {
   #flushTimer = null
 
   constructor() {
-    // Deux minutes au moins entre deux interstitiels ; le premier, une fois deux niveaux
-    // terminés : jamais après la toute première victoire (le Bridge impose lui-même 60 s).
-    super(new AdPolicy({ minIntervalMs: 120_000, graceLevels: 2 }))
+    // Le délai entre deux interstitiels est celui du Bridge (minimumDelayBetweenInterstitial,
+    // 120 s, vite.config.js) : Playgama veut qu'il les cadence, pas le jeu (v6.4.1). Le jeu
+    // garde seulement le moment : jamais après la toute première victoire.
+    super(new AdPolicy({ minIntervalMs: 0, graceLevels: 2 }))
   }
 
   async init() {
@@ -143,6 +144,16 @@ export class PlaygamaAdService extends AdService {
   get locale() {
     const tag = readLanguageTag(this.#bridge?.platform?.language)
     return tag === null ? null : tag.split(/[-_]/)[0].toLowerCase()
+  }
+
+  /** Règle 3.2.1 (v6.4.1) : ni localStorage, ni sessionStorage ; le Bridge seul. */
+  get browserStorageAllowed() {
+    return false
+  }
+
+  /** Règle 3.4.2 (v6.4.1) : la langue de `platform.language` seulement, l'anglais à défaut. */
+  get platformLanguageOnly() {
+    return true
   }
 
   /** Aucun lien vers l'extérieur sur Playgama (réseaux sociaux, sites, courriel). */
