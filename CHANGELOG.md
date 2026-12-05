@@ -29,11 +29,13 @@ ci-dessous).
 - Feuille de route de la v7 (tout en 3D).
 
 ### Sécurité
-- `npm audit` (toutes sévérités, outils de développement compris) : `cross-spawn`, tiré
-  par ESLint, passe en 7.1.2 (injection d'arguments sous Windows, critique, outil de
-  développement seulement ; rien n'en part dans le jeu). Les 7 alertes Dependabot
-  ouvertes visent `vite` 8.3.2 et `minimatch` 10.2.6 de `main` : cette version porte
-  déjà `vite` 8.3.8 et `minimatch` 11.0.9, elles se fermeront à sa publication.
+- `npm audit` (toutes sévérités, outils de développement compris) : `cross-spawn` 7.0.6,
+  tiré par ESLint, a une faille critique sous Windows (injection d'arguments). Il ne sert
+  qu'aux outils de développement : rien n'en part dans le jeu. Le correctif (7.1.0, publié
+  le 28/11 à 18:48 UTC) n'est installé qu'une fois vieux de 7 jours, le 05/12 après
+  18:48 UTC (règle des 7 jours), et avant tout envoi à un portail. Les 7 alertes Dependabot
+  ouvertes visent `vite` 8.3.2 et `minimatch` 10.2.6 de `main` : cette version porte déjà
+  `vite` 8.3.8 et `minimatch` 11.0.9, elles se fermeront à sa publication.
 
 ## [6.4.0] – 2026-10-18
 ### Playgama
