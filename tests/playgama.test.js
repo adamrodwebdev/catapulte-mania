@@ -4,6 +4,7 @@ import { buildCsp, PORTAL_SDK_ORIGINS } from '../build/csp.js'
 import { SDK_URLS } from '../src/services/ads/loadScript.js'
 import { PlaygamaAdService, PLAYGAMA_KEYS } from '../src/services/ads/PlaygamaAdService.js'
 import { AdPolicy } from '../src/services/ads/AdPolicy.js'
+import { NoAdService } from '../src/services/ads/AdService.js'
 import { TARGETS } from '../src/config/gameConfig.js'
 import { SettingsService } from '../src/services/SettingsService.js'
 import { StorageService } from '../src/services/StorageService.js'
@@ -13,6 +14,8 @@ import { SaveSigner } from '../src/services/SaveSigner.js'
 import { CastleDraftService } from '../src/services/CastleDraftService.js'
 import { emptyDesign } from '../src/game/editor/CastleDesign.js'
 import { MemoryStorage } from './helpers.js'
+import { createAppContext } from '../src/app/AppContext.js'
+import { readFileSync } from 'node:fs'
 
 /* ---------- Playgama (Bridge SDK v2, v6.4) ---------- */
 
@@ -325,4 +328,125 @@ test('Réglages (v6.4) : la langue n’est enregistrée que si le joueur l’a c
   assert.equal(again.hasStoredLanguage, true)
   again.reset()
   assert.equal(again.get('language'), 'en', 'la remise à zéro garde la langue du joueur')
+})
+
+test('Playgama : une valeur du Bridge qui n’est pas un texte reste un profil illisible, jamais une case vide (correctif v6.4.1)', async () => {
+  // Avant : le service changeait un objet ou un nombre en null, et le jeu prenait le profil altéré pour un emplacement libre.
+  const bridge = fakeBridge({ stored: { 'ctc:cloud': '1', 'ctc:slot-0': { level: 99 }, 'ctc:slot-1': 42 } })
+  await withBridge(bridge, async () => {
+    const s = new PlaygamaAdService()
+    await s.init()
+    const storage = new StorageService(new CloudStorageBackend(s.cloudStorage, null))
+    assert.deepEqual(storage.readEntry('slot-0'), { status: 'unreadable', reason: 'not-text' })
+    assert.deepEqual(storage.readEntry('slot-1'), { status: 'unreadable', reason: 'not-text' })
+    assert.deepEqual(storage.readEntry('slot-2'), { status: 'empty' })
+  })
+})
+
+test('Playgama : la langue de la plateforme est lue à la porte (correctif v6.4.1)', async () => {
+  for (const [language, expected] of [
+    ['en-US', 'en'],
+    ['FR', 'fr'],
+    ['id_ID', 'id'],
+    ['fil', 'fil'],
+    [['en'], null],
+    [7, null],
+    ['', null],
+    ['e', null],
+    ['en<script>', null],
+    ['en-' + 'x'.repeat(200), null],
+  ]) {
+    const bridge = fakeBridge({ language })
+    await withBridge(bridge, async () => {
+      const s = new PlaygamaAdService()
+      await s.init()
+      assert.equal(s.locale, expected, JSON.stringify(language))
+    })
+  }
+})
+
+/* ---------- Règles Playgama relues le 05/12/2026 (v6.4.1) ---------- */
+
+/** Le navigateur du test : un localStorage et un sessionStorage qui notent chaque accès, une langue, une adresse. */
+async function withBrowser({ languages = ['fr-FR'], search = '?lang=fr' } = {}, fn) {
+  const touched = []
+  const spy = (name) => new Proxy({}, { get: (_, key) => { touched.push(`${name}.${String(key)}`); return () => null } })
+  const saved = Object.fromEntries(['localStorage', 'sessionStorage', 'navigator', 'location'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
+  const set = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true })
+  set('localStorage', spy('localStorage'))
+  set('sessionStorage', spy('sessionStorage'))
+  set('navigator', { languages })
+  set('location', { search, hash: '' })
+  try {
+    await fn(touched)
+  } finally {
+    for (const [k, d] of Object.entries(saved)) {
+      if (d) Object.defineProperty(globalThis, k, d)
+      else delete globalThis[k]
+    }
+  }
+}
+
+test('Playgama (règle 3.2.1) : sans Bridge, ni localStorage ni sessionStorage ; la sauvegarde reste en mémoire', async () => {
+  // Avant : le jeu relisait le localStorage pour une migration, puis s'y rabattait quand le Bridge manquait.
+  await withBrowser({}, async (touched) => {
+    const app = await createAppContext({ ads: new PlaygamaAdService() })
+    assert.equal(await app.quickStart(), true, 'le jeu démarre quand même')
+    assert.deepEqual(touched, [])
+  })
+})
+
+test('Playgama (règle 3.2.1) : avec le Bridge, la sauvegarde passe par lui seul', async () => {
+  const bridge = fakeBridge()
+  await withBridge(bridge, () =>
+    withBrowser({}, async (touched) => {
+      const s = new PlaygamaAdService()
+      await s.init()
+      const app = await createAppContext({ ads: s })
+      await app.quickStart()
+      assert.deepEqual(touched, [])
+      assert.ok(s.cloudStorage.getItem('ctc:slot-0'), 'le profil est dans le stockage du Bridge')
+    }),
+  )
+})
+
+test('Playgama (règle 3.4.2) : la langue du Bridge, jamais celle du navigateur ni de l’adresse ; l’anglais à défaut', async () => {
+  // Avant : sans langue du Bridge, le jeu prenait « ?lang=fr » ou la langue du navigateur.
+  await withBrowser({ languages: ['fr-FR'], search: '?lang=fr' }, async () => {
+    const blocked = await createAppContext({ ads: new PlaygamaAdService() })
+    assert.equal(blocked.state.locale, 'en')
+    const bridge = fakeBridge({ language: 'id' })
+    await withBridge(bridge, async () => {
+      const s = new PlaygamaAdService()
+      await s.init()
+      const app = await createAppContext({ ads: s })
+      assert.equal(app.state.locale, 'id')
+    })
+  })
+})
+
+test('les autres builds gardent l’adresse et le navigateur pour la langue (inchangé)', async () => {
+  await withBrowser({ languages: ['id-ID'], search: '' }, async () => {
+    const app = await createAppContext({ ads: new NoAdService() })
+    assert.equal(app.state.locale, 'id')
+  })
+})
+
+test('Playgama : le Bridge cadence les interstitiels (2 minutes dans sa configuration), pas le jeu (v6.4.1)', async () => {
+  const s = new PlaygamaAdService()
+  assert.equal(s.policy.minIntervalMs, 0, 'le jeu ne compte plus le temps')
+  assert.equal(s.policy.graceLevels, 2, 'jamais après la toute première victoire')
+  const config = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8')
+  assert.match(config, /minimumDelayBetweenInterstitial: 120,/)
+})
+
+test('Playgama (règle 1.5.2) : Échap ne ferme aucune fenêtre du build Playgama', () => {
+  for (const file of ['../src/components/ui/ModalPanel.vue', '../src/components/ui/StoryPanel.vue']) {
+    const code = readFileSync(new URL(file, import.meta.url), 'utf8')
+    for (const line of code.split(String.fromCharCode(10)).filter((l) => l.includes("'Escape'"))) {
+      assert.match(line, /ESCAPE_CLOSES_DIALOGS/, `${file} : ${line.trim()}`)
+    }
+  }
+  const config = readFileSync(new URL('../src/config/gameConfig.js', import.meta.url), 'utf8')
+  assert.match(config, /ESCAPE_CLOSES_DIALOGS = TARGET !== 'playgama'/)
 })

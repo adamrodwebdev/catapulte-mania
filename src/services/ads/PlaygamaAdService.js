@@ -2,6 +2,7 @@ import { AdService } from './AdService.js'
 import { AdPolicy } from './AdPolicy.js'
 import { loadScript, SDK_URLS } from './loadScript.js'
 import { ADS_ENABLED } from '../../config/gameConfig.js'
+import { readLanguageTag } from '../outsideValues.js'
 
 /**
  * Toutes les clés de sauvegarde du jeu (voir StorageService : préfixe `ctc:`).
@@ -60,16 +61,21 @@ export class PlaygamaAdService extends AdService {
   #adBlocked = false
   #muted = false
   #paused = false
-  /** @type {Map<string, string | null> | null} */
+  /**
+   * Valeurs brutes du Bridge : StorageService les lit à la porte (un objet ou un nombre
+   * à la place d'un texte = profil altéré, jamais une case vide ; règle v6.3.1).
+   * @type {Map<string, unknown> | null}
+   */
   #cache = null
   #pendingSet = new Map()
   #pendingDelete = new Set()
   #flushTimer = null
 
   constructor() {
-    // Deux minutes au moins entre deux interstitiels ; le premier, une fois deux niveaux
-    // terminés : jamais après la toute première victoire (le Bridge impose lui-même 60 s).
-    super(new AdPolicy({ minIntervalMs: 120_000, graceLevels: 2 }))
+    // Le délai entre deux interstitiels est celui du Bridge (minimumDelayBetweenInterstitial,
+    // 120 s, vite.config.js) : Playgama veut qu'il les cadence, pas le jeu (v6.4.1). Le jeu
+    // garde seulement le moment : jamais après la toute première victoire.
+    super(new AdPolicy({ minIntervalMs: 0, graceLevels: 2 }))
   }
 
   async init() {
@@ -82,7 +88,7 @@ export class PlaygamaAdService extends AdService {
       // Sauvegarde : tout lire d'un coup, avant que le jeu ne lise quoi que ce soit.
       const values = await withTimeout(bridge.storage.get([...PLAYGAMA_KEYS], false), 6000, null)
       if (Array.isArray(values)) {
-        this.#cache = new Map(PLAYGAMA_KEYS.map((key, i) => [key, typeof values[i] === 'string' ? values[i] : null]))
+        this.#cache = new Map(PLAYGAMA_KEYS.map((key, i) => [key, values[i] ?? null]))
       }
       // Son : l'état de départ (l'événement ne vient qu'aux changements), puis chaque changement.
       this.#muted = bridge.platform.isAudioEnabled === false
@@ -136,8 +142,18 @@ export class PlaygamaAdService extends AdService {
   }
 
   get locale() {
-    const lang = this.#bridge?.platform?.language
-    return typeof lang === 'string' && /^[a-z]{2}([-_][a-z]{2})?$/i.test(lang) ? lang.slice(0, 2).toLowerCase() : null
+    const tag = readLanguageTag(this.#bridge?.platform?.language)
+    return tag === null ? null : tag.split(/[-_]/)[0].toLowerCase()
+  }
+
+  /** Règle 3.2.1 (v6.4.1) : ni localStorage, ni sessionStorage ; le Bridge seul. */
+  get browserStorageAllowed() {
+    return false
+  }
+
+  /** Règle 3.4.2 (v6.4.1) : la langue de `platform.language` seulement, l'anglais à défaut. */
+  get platformLanguageOnly() {
+    return true
   }
 
   /** Aucun lien vers l'extérieur sur Playgama (réseaux sociaux, sites, courriel). */

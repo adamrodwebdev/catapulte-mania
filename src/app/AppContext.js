@@ -12,7 +12,7 @@ import { AmbienceDirector } from '../game/audio/AmbienceDirector.js'
 import { Tracks } from '../game/levels/Tracks.js'
 import { starsFor } from '../game/score/ScoreRules.js'
 import { PowerRegistry } from '../game/powers/PowerRegistry.js'
-import { WeeklyCup, weekKey, CUP } from '../game/daily/WeeklyCup.js'
+import { WeeklyCup, weekKey, CUP, WEEK_KEY } from '../game/daily/WeeklyCup.js'
 import { DailyChallenge } from '../game/daily/DailyChallenge.js'
 import { ReplayCode } from '../game/replay/ReplayCode.js'
 import { ENDLESS } from '../domain/EndlessRun.js'
@@ -21,6 +21,8 @@ import { NoAdService } from '../services/ads/AdService.js'
 import { CloudStorageBackend } from '../services/CloudStorageBackend.js'
 import { GAME, PLAYABLE_LEVELS, IS_PORTAL } from '../config/gameConfig.js'
 import { ValidationError } from '../core/utils/Guard.js'
+import { orElse, readChoice } from '../core/utils/input.js'
+import { readInviteParam } from '../services/outsideValues.js'
 import { ProfilePresenter } from './ProfilePresenter.js'
 
 const KEY = Symbol('app')
@@ -64,11 +66,14 @@ const INCOMING = Object.freeze({ challenge: 'incomingChallenge', castle: 'incomi
 export async function createAppContext({ ads = new NoAdService() } = {}) {
   // Portail avec sauvegarde synchronisée : le stockage du portail remplace le localStorage.
   // localStorage peut être interdit (cadre isolé d'un portail) : la sauvegarde du portail suffit alors.
-  let local
-  try {
-    local = globalThis.localStorage ?? null
-  } catch {
-    local = null
+  // Playgama (v6.4.1) : pas même une lecture du stockage du navigateur.
+  let local = null
+  if (ads.browserStorageAllowed) {
+    try {
+      local = globalThis.localStorage ?? null
+    } catch {
+      local = null
+    }
   }
   let cloud
   try {
@@ -76,16 +81,19 @@ export async function createAppContext({ ads = new NoAdService() } = {}) {
   } catch {
     cloud = null
   }
-  const storage = cloud ? new StorageService(cloud) : new StorageService()
+  // Sans stockage du portail : le localStorage, ou la mémoire où le navigateur est interdit.
+  const storage = cloud ? new StorageService(cloud) : new StorageService(ads.browserStorageAllowed ? undefined : null)
   const settings = new SettingsService(storage)
-  const urlLang = new URLSearchParams(globalThis.location?.search || '').get('lang')
+  // Playgama (v6.4.1) : la langue vient du Bridge seul, ni de l'adresse ni du navigateur.
+  const platformOnly = ads.platformLanguageOnly
+  const urlLang = platformOnly ? null : orElse(() => readChoice(new URLSearchParams(globalThis.location?.search || '').get('lang'), GAME.LANGUAGES, 'lang'), null)
   const locale =
-    urlLang && GAME.LANGUAGES.includes(urlLang)
+    urlLang !== null
       ? urlLang
       : settings.hasStoredLanguage
         ? settings.get('language')
         : // Sur un portail : langue fournie par le portail d'abord, l'anglais à défaut (règle CrazyGames).
-          I18nService.detect('', [ads.locale, ...(globalThis.navigator?.languages || [])].filter(Boolean), GAME.LANGUAGES, IS_PORTAL ? 'en' : GAME.DEFAULT_LANGUAGE)
+          I18nService.detect('', [ads.locale, ...(platformOnly ? [] : globalThis.navigator?.languages || [])].filter(Boolean), GAME.LANGUAGES, IS_PORTAL || platformOnly ? 'en' : GAME.DEFAULT_LANGUAGE)
   // Seule la langue du joueur est téléchargée avant l'affichage (v3.5).
   const i18n = new I18nService({ [locale]: await loadDictionary(locale) }, locale, 'en', {
     available: GAME.LANGUAGES,
@@ -448,17 +456,33 @@ export async function createAppContext({ ads = new NoAdService() } = {}) {
     return sharing.share({ coupe: weekKey() }, text)
   }
 
+  /**
+   * Invitation reçue par lien, lue à la porte (v6.3.1) : le paramètre du portail,
+   * sinon l'ancre de notre site (`#defi=…`, `#chateau=…`, `#coupe=…`), bornée et
+   * limitée à l'alphabet des codes. `undefined` : aucune invitation ; `null` : une
+   * invitation illisible (le jeu le dit à l'accueil).
+   * @param {'defi' | 'chateau' | 'coupe'} key
+   * @returns {string | null | undefined}
+   */
+  function incomingInvite(key) {
+    let raw
+    try {
+      raw = ads.inviteParam(key)
+      if (raw === null || raw === undefined || raw === '') {
+        const hash = globalThis.location?.hash
+        raw = typeof hash === 'string' && hash.startsWith(`#${key}=`) ? hash.slice(key.length + 2) : undefined
+      }
+    } catch {
+      raw = undefined
+    }
+    return raw === undefined || raw === '' ? undefined : readInviteParam(raw)
+  }
+
   /** Au démarrage : une coupe partagée par lien ? (celle de la semaine, ou une coupe finie). */
   function readIncomingCup() {
-    let week
-    try {
-      week = ads.inviteParam('coupe')
-      if (!week && globalThis.location?.hash.startsWith('#coupe=')) week = decodeURIComponent(location.hash.slice(7))
-    } catch {
-      week = null
-    }
-    if (!week) return
-    state.incomingCup = /^\d{4}-W\d{2}$/.test(week) ? { week, current: week === weekKey() } : null
+    const week = incomingInvite('coupe')
+    if (week === undefined) return
+    state.incomingCup = week !== null && WEEK_KEY.test(week) ? { week, current: week === weekKey() } : null
   }
 
   /** Passe un niveau après trois défaites d'affilée (v6.0) ; le suivant s'ouvre. */
@@ -588,15 +612,10 @@ export async function createAppContext({ ads = new NoAdService() } = {}) {
 
   /** Au démarrage : un château partagé par lien ? */
   async function readIncomingCastle() {
-    let code
+    const code = incomingInvite('chateau')
+    if (code === undefined) return
     try {
-      code = ads.inviteParam('chateau')
-      if (!code && globalThis.location?.hash.startsWith('#chateau=')) code = location.hash.slice(9)
-    } catch {
-      code = null
-    }
-    if (!code) return
-    try {
+      if (code === null) throw new ValidationError('castle', 'unreadable invite')
       const { CastleCode } = await import('../game/editor/CastleDesign.js')
       const design = CastleCode.decode(code)
       state.incomingCastle = { code, name: design.name }
@@ -613,15 +632,10 @@ export async function createAppContext({ ads = new NoAdService() } = {}) {
 
   /** Au démarrage : un défi reçu par lien (portail ou #defi= sur notre site) ? */
   function readIncomingChallenge() {
-    let code
+    const code = incomingInvite('defi')
+    if (code === undefined) return
     try {
-      code = ads.inviteParam('defi')
-      if (!code && globalThis.location?.hash.startsWith('#defi=')) code = location.hash.slice(6)
-    } catch {
-      code = null
-    }
-    if (!code) return
-    try {
+      if (code === null) throw new ValidationError('code', 'unreadable invite')
       state.incomingChallenge = ReplayCode.decode(code)
     } catch {
       state.badChallenge = true

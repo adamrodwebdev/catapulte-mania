@@ -69,4 +69,9 @@ export const PORTAL_IDS = deepFreeze({
   appId: typeof __PORTAL_APP_ID__ === 'string' ? __PORTAL_APP_ID__ : '',
 })
 export const IS_PORTAL = TARGET !== 'web' && !IS_DEMO
+/**
+ * Échap ferme-t-il les fenêtres du jeu ? Pas sur Playgama (règle 1.5.2, v6.4.1) : le
+ * navigateur garde Échap pour quitter le plein écran ; chaque fenêtre a son bouton Fermer.
+ */
+export const ESCAPE_CLOSES_DIALOGS = TARGET !== 'playgama'
 export const PLAYABLE_LEVELS = IS_DEMO ? GAME.DEMO_LEVEL_COUNT : GAME.LEVEL_COUNT

@@ -4,6 +4,7 @@ import { useApp } from '../../app/AppContext.js'
 import AppIcon from './AppIcon.vue'
 import PixelPortrait from './PixelPortrait.vue'
 import { CHARACTERS } from '../../game/story/Portraits.meta.js'
+import { ESCAPE_CLOSES_DIALOGS } from '../../config/gameConfig.js'
 
 /**
  * Un épisode de la Chronique, page par page : décor peint aux couleurs du
@@ -49,7 +50,8 @@ function back() {
   if (index.value > 0) index.value--
 }
 function onKey(e) {
-  if (e.key === 'Escape') {
+  if (e.key === 'Escape' && ESCAPE_CLOSES_DIALOGS) {
+    // Pas sur Playgama (règle 1.5.2) : le bouton Passer reste là.
     e.preventDefault()
     emit('done')
   } else if (e.key === 'ArrowRight') {

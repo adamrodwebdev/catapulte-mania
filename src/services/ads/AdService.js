@@ -112,6 +112,22 @@ export class AdService extends EventBus {
   }
 
   /**
+   * Le jeu peut-il toucher au stockage du navigateur (localStorage, sessionStorage) ?
+   * Playgama l'interdit (règle 3.2.1, v6.4.1) : sa sauvegarde passe par le Bridge seul.
+   */
+  get browserStorageAllowed() {
+    return true
+  }
+
+  /**
+   * La langue vient-elle seulement du portail (ni l'adresse, ni le navigateur) ?
+   * Playgama l'exige (règle 3.4.2, v6.4.1) : sa langue, l'anglais à défaut.
+   */
+  get platformLanguageOnly() {
+    return false
+  }
+
+  /**
    * Interstitiel entre deux niveaux, si les règles de fréquence le permettent.
    * @returns {Promise<boolean>} une pub a-t-elle été montrée ?
    */

@@ -166,6 +166,18 @@ changements décidés en chemin sont notés ici.
   étoiles de la v6.
 - **La relève de la v6** : quand la 3D la dépasse, elle la remplace sur le site.
 
+## Avant la v7 : la 6.5 pour Playgama (décidé le 05/12/2026)
+
+- **Le son en fichiers** (règle Playgama 3.3.2, relue le 05/12/2026) : Playgama refuse le son
+  synthétisé par le code. Toute la musique et les bruitages de la v6 le sont (`src/game/audio/`),
+  comme la bibliothèque partagée `.helpers/sound-design`. La 6.5 les remplace par des sons
+  enregistrés ou produits, livrés en ogg ou mp3, avant toute revue du catalogue. Source à choisir
+  avec le propriétaire (enregistrements, banque sous licence, compositeur) ; toute source
+  extérieure passe d'abord par son accord et une ligne dans les crédits.
+- À revoir dans la même passe, sur le build Playgama : pas d'indication clavier sur mobile
+  (1.4.7), pas de commandes tactiles sur ordinateur, choisies par `device.type` (1.5.4), une
+  fenêtre carrée remplie (1.6.8).
+
 ## Gardé pour la fin
 
 - Traductions française et indonésienne (l'anglais d'abord pendant les essais).

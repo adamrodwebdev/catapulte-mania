@@ -1,9 +1,11 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { ESCAPE_CLOSES_DIALOGS } from '../../config/gameConfig.js'
 
 /**
  * Fenêtre modale accessible : focus déplacé à l'ouverture, piégé avec Tab,
- * rendu à l'élément d'origine à la fermeture, Échap pour fermer.
+ * rendu à l'élément d'origine à la fermeture, Échap pour fermer (sauf sur Playgama,
+ * règle 1.5.2 : son bouton Fermer suffit).
  */
 const props = defineProps({
   labelledby: { type: String, required: true },
@@ -18,7 +20,7 @@ const focusables = () =>
   [...root.value.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select, [tabindex]:not([tabindex="-1"])')]
 
 function onKey(e) {
-  if (e.key === 'Escape' && props.closable) {
+  if (e.key === 'Escape' && props.closable && ESCAPE_CLOSES_DIALOGS) {
     e.stopPropagation()
     emit('close')
   } else if (e.key === 'Tab') {
