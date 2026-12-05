@@ -209,14 +209,25 @@ test('un joueur indonésien qui règle le volume retrouve sa langue, pas le fran
   assert.equal(again.state.settings.volume, 0.3)
 })
 
-test('réglages : la remise à zéro oublie les choix, la langue du joueur est cherchée de nouveau', () => {
+test('réglages : la remise à zéro oublie les choix, sauf la langue que le joueur a choisie (6.4.1)', () => {
+  // 6.3.1 effaçait aussi la langue ; la 6.4.0 la garde (le jeu ne change pas de langue sous les
+  // yeux du joueur) : la 6.4.1 réunit les deux, seule une langue choisie est gardée.
   const backend = new MemoryStorage()
   const settings = new SettingsService(new StorageService(backend))
   settings.set('language', 'id')
   settings.set('volume', 0.2)
   settings.reset()
   assert.equal(settings.get('volume'), 0.7)
-  assert.equal(new SettingsService(new StorageService(backend)).hasStoredLanguage, false)
+  const again = new SettingsService(new StorageService(backend))
+  assert.equal(again.hasStoredLanguage, true)
+  assert.equal(again.get('language'), 'id')
+  assert.equal(again.get('volume'), 0.7, 'le volume n’est plus un choix enregistré')
+  // Sans langue choisie, rien n'est enregistré : la langue du portail ou du navigateur est cherchée.
+  const fresh = new MemoryStorage()
+  const other = new SettingsService(new StorageService(fresh))
+  other.set('volume', 0.2)
+  other.reset()
+  assert.equal(new SettingsService(new StorageService(fresh)).hasStoredLanguage, false)
 })
 
 test('réglages : une langue choisie par le joueur se relit', () => {
